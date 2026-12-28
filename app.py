@@ -48,7 +48,7 @@ with st.sidebar:
     st.caption(t('Только синтетические данные • Human in the loop'))
 if not reduced: motion()
 @st.cache_data
-def process(raw,mapping,dayfirst):
+def process_v41_components(raw,mapping,dayfirst):
     return analyze(normalize(read_raw(raw),mapping,dayfirst))
 try:
     raw=source.getvalue() if source else Path(__file__).with_name('transactions.csv').read_bytes()
@@ -59,13 +59,17 @@ try:
             options=[None]+list(preview.columns)
             for k in REQUIRED: mapping[k]=st.selectbox(k,options,index=options.index(mapping[k]),format_func=lambda v: '—' if v is None else str(v),key='map_'+k+'_'+hashlib.sha256(raw).hexdigest())
             dayfirst=st.checkbox('Day first (DD/MM/YYYY)')
-    df,accounts,patterns=process(raw,mapping,dayfirst)
+    df,accounts,patterns=process_v41_components(raw,mapping,dayfirst)
 except Exception as e:
     st.error('Не удалось прочитать CSV: '+str(e)); st.stop()
 key=hashlib.sha256(raw+str(mapping).encode()+str(dayfirst).encode()).hexdigest()
 if st.session_state.get('dataset')!=key:
     st.session_state.dataset=key; st.session_state.review=[]; st.session_state.pop('focus',None)
-components=dict(zip(df.transaction_id,df.pop('risk_components')))
+# Recompute if a stale cached result lacks the new schema.
+if 'risk_components' not in df.columns:
+    df,accounts,patterns=analyze(normalize(read_raw(raw),mapping,dayfirst))
+components = dict(zip(df.transaction_id, df['risk_components'])) if 'risk_components' in df.columns else None
+df = df.drop(columns=['risk_components'], errors='ignore')
 ids=accounts.account.tolist()
 st.session_state.ledger=load_ledger()
 def focus(account):
@@ -224,4 +228,8 @@ elif page=='Simulator':
 elif page=="Network+": network(df,accounts,ids,key,loc,table)
 elif page=="Geo+": geo(df,key,loc,table)
 elif page=="Live+": live(df,key,loc,table,reduced)
-elif page=="Breakdown+": breakdown(df,components,key,loc,reason)
+elif page=="Breakdown+":
+    if components is None:
+        st.error(loc("Обновите risk_engine.py до версии 4.1.","risk_engine.py файлын 4.1 нұсқасына жаңартыңыз.","Update risk_engine.py to version 4.1."))
+    else:
+        breakdown(df,components,key,loc,reason)
