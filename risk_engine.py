@@ -14,7 +14,7 @@ def analyze(df):
     counts=df.sender_account.value_counts()
     incoming={k:g for k,g in df.groupby('receiver_account')}
     outgoing={k:g for k,g in df.groupby('sender_account')}
-    scores=[]; reasons=[]
+    scores=[]; reasons=[]; breakdowns=[]
     for r in df.itertuples(index=False):
         flags=[]
         def add(weight,reason): flags.append((weight,reason))
@@ -35,8 +35,10 @@ def analyze(df):
         flags.sort(reverse=True)
         score = 0.0
         for w,_ in flags[:3]: score += (100-score)*w/100
+        breakdowns.append(tuple(flags[:3]))
         scores.append(round(score))
         reasons.append('; '.join(t for _,t in flags[:3]) or 'Признаки риска не обнаружены')
+    df['risk_components']=breakdowns
     df['risk_score']=scores; df['reasons']=reasons
     df['risk_level']=df.risk_score.map(level)
     accounts=pd.concat([df.rename(columns={'sender_account':'account'}),df.rename(columns={'receiver_account':'account'})],ignore_index=True)

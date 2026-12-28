@@ -48,5 +48,6 @@ def motion():
 def hero(title,page):
     names=['Обзор','Транзакции','Риски','Граф','Расследования','Сообщества','Отчёты','AI Copilot','Audit Ledger']
     idx=names.index(page) if page in names else 0
-    art=base64.b64encode((Path(__file__).parent/'assets'/f'{idx}.svg').read_bytes()).decode('ascii')
-    st.markdown(f'<section class="trace-hero" data-page="{idx}"><img class="trace-art" alt="" src="data:image/svg+xml;base64,{art}"><div class="eyebrow">TRACE LITE / 03.4 · CYBER INTELLIGENCE</div><div class="trace-title" role="heading" aria-level="1">{escape(title)}</div><div class="trace-sub">Follow the money. Reveal the network. Protect the people.</div></section>',unsafe_allow_html=True)
+    path=Path(__file__).parent/'assets'/f'{idx}.svg'
+    art=base64.b64encode(path.read_bytes()).decode('ascii') if path.exists() else ''
+    st.markdown(f'<section class="trace-hero" data-page="{idx}"><img class="trace-art" alt="" src="data:image/svg+xml;base64,{art}"><div class="eyebrow">TRACE LITE / 04.1 · CYBER INTELLIGENCE</div><div class="trace-title" role="heading" aria-level="1">{escape(title)}</div><div class="trace-sub">Follow the money. Reveal the network. Protect the people.</div></section>',unsafe_allow_html=True)

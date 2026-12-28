@@ -1,7 +1,7 @@
 import streamlit as st
 
 def menu(pages, labels, language):
-    icons=['▦','⇄','◇','⌘','◎','♧','▤','✦','▣','⚙','▣','◈']
+    icons=['▦','⇄','◇','⌘','◎','♧','▤','✦','▣','⚙','▣','◈','⌘','◉','◷','▥']
     if st.session_state.get('page') not in pages:
         st.session_state.page=pages[0]
     def select(page):

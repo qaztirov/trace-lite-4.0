@@ -19,14 +19,15 @@ from html import escape
 from urllib.error import HTTPError, URLError
 from dashboard import overview
 from intelligence import passport, simulate
+from intelligence_plus import network, geo, live, breakdown
 def loc(r,k,e): return {"Русский":r,"Қазақша":k,"English":e}[language]
 from reports import export_results, account_report
 from investigation import communities, summary
 
-st.set_page_config(page_title='TRACE Lite 4.0',page_icon='🔎',layout='wide')
+st.set_page_config(page_title='TRACE Lite 4.1',page_icon='🔎',layout='wide')
 apply()
 with st.sidebar:
-    st.markdown('<div class="brand">TRACE Lite / 04.0</div>',unsafe_allow_html=True)
+    st.markdown('<div class="brand">TRACE Lite / 04.1</div>',unsafe_allow_html=True)
     st.caption('FINANCIAL INTELLIGENCE PLATFORM')
     language=st.selectbox('Language / Тіл / Язык',['Русский','Қазақша','English'])
     i18n.LANG=language
@@ -41,6 +42,8 @@ with st.sidebar:
     pages += ['Passport','Simulator']
     tr.update({'Passport':loc('Паспорт счёта','Шот паспорты','Account passport'),'Simulator':loc('Симулятор риска','Тәуекел симуляторы','Risk simulator')})
     tr['Audit Ledger']=loc('Журнал аудита','Аудит журналы','Audit ledger')
+    pages += ['Network+','Geo+','Live+','Breakdown+']
+    tr.update({'Network+':loc('Сеть PRO','Желі PRO','Network Intelligence'),'Geo+':loc('Геоаналитика','Геоталдау','Geo Intelligence'),'Live+':loc('Мониторинг LIVE','LIVE мониторинг','Live Monitoring'),'Breakdown+':loc('Разбор риска','Тәуекел талдауы','Risk Breakdown')})
     page=menu(pages,tr,language)
     st.caption(t('Только синтетические данные • Human in the loop'))
 if not reduced: motion()
@@ -62,6 +65,7 @@ except Exception as e:
 key=hashlib.sha256(raw+str(mapping).encode()+str(dayfirst).encode()).hexdigest()
 if st.session_state.get('dataset')!=key:
     st.session_state.dataset=key; st.session_state.review=[]; st.session_state.pop('focus',None)
+components=dict(zip(df.transaction_id,df.pop('risk_components')))
 ids=accounts.account.tolist()
 st.session_state.ledger=load_ledger()
 def focus(account):
@@ -216,3 +220,8 @@ elif page=='Simulator':
     st.button(loc('Восстановить настройки','Баптауларды қалпына келтіру','Reset weights'),on_click=reset)
     weights=[st.slider(label,0,100,v,key='sim'+str(i)) for i,(label,v) in enumerate(zip(labels,[75,30,10]))]
     score=simulate(weights); st.metric(t('Риск'),f'{score}/100'); st.progress(score)
+
+elif page=="Network+": network(df,accounts,ids,key,loc,table)
+elif page=="Geo+": geo(df,key,loc,table)
+elif page=="Live+": live(df,key,loc,table,reduced)
+elif page=="Breakdown+": breakdown(df,components,key,loc,reason)
