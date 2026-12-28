@@ -1,35 +1,100 @@
+"""Chronological transfer paths with bounded work for dense uploads."""
+
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import timedelta
+from functools import lru_cache
+
+
+class TimeIndex:
+    def __init__(self, rows):
+        self.outgoing = defaultdict(list)
+        for row in rows:
+            self.outgoing[row.sender_account].append(row)
+        self.axis = {k: [r.timestamp for r in v] for k, v in self.outgoing.items()}
+        self.work = 0
+
+    def count(self, n):
+        self.work += n
+        if self.work > 450_000:
+            raise ValueError("dense")
+
+    def edges(self, account, start, end, inclusive=False):
+        axis = self.axis.get(account, ())
+        if not axis:
+            return []
+        left = (bisect_left if inclusive else bisect_right)(axis, start)
+        right = bisect_right(axis, end)
+        self.count(right - left)
+        return self.outgoing[account][left:right]
+
 
 def detect_patterns(df):
     rows = list(df.itertuples(index=False))
-    outgoing = defaultdict(list)
-    for r in rows: outgoing[r.sender_account].append(r)
+    index = TimeIndex(rows)
     chains, diamonds, transit = set(), set(), set()
-    examples = []
+    examples = {}
+    one_hour = timedelta(hours=1)
+
+    @lru_cache(maxsize=None)
     def next_edges(r):
-        return [s for s in outgoing[r.receiver_account] if timedelta(0)<s.timestamp-r.timestamp<=timedelta(hours=1) and .8<=s.amount/r.amount<=1.05]
+        return [
+            s
+            for s in index.edges(
+                r.receiver_account, r.timestamp, r.timestamp + one_hour
+            )
+            if 0.8 <= s.amount / r.amount <= 1.05
+        ]
+
+    def keep(k, ids):
+        if len(examples) >= 4000 or len(ids) > 100:
+            raise ValueError("dense")
+        examples[(k, ids)] = None
+
     for r in rows:
         for s in next_edges(r):
-            transit.update([r.transaction_id,s.transaction_id])
+            transit.update([r.transaction_id, s.transaction_id])
+            index.count(len(next_edges(s)))
             for t in next_edges(s):
-                if len({r.sender_account,r.receiver_account,s.receiver_account,t.receiver_account})!=4: continue
-                ids=(r.transaction_id,s.transaction_id,t.transaction_id)
+                if (
+                    len(
+                        {
+                            r.sender_account,
+                            r.receiver_account,
+                            s.receiver_account,
+                            t.receiver_account,
+                        }
+                    )
+                    != 4
+                ):
+                    continue
+                ids = (r.transaction_id, s.transaction_id, t.transaction_id)
                 chains.update(ids)
-                examples.append(('Chain',ids))
-    # Split into distinct intermediaries, then merge at a common destination.
-    for source, edges in outgoing.items():
+                keep("Chain", ids)
+    for source, edges in index.outgoing.items():
+        if len(edges) < 2:
+            continue
         for first in edges:
-            branches=[r for r in edges if timedelta(0)<=r.timestamp-first.timestamp<=timedelta(minutes=30)]
-            targets=defaultdict(dict)
+            branches = index.edges(
+                source, first.timestamp, first.timestamp + timedelta(minutes=30), True
+            )
+            if len(branches) < 2:
+                continue
+            targets = defaultdict(dict)
             for r in branches:
+                if source == r.receiver_account:
+                    continue
+                index.count(len(next_edges(r)))
                 for s in next_edges(r):
-                    if s.receiver_account not in {source,r.receiver_account}:
-                        targets[s.receiver_account].setdefault(r.receiver_account,(r,s))
-            for dest, paths in targets.items():
-                if len(paths)<2: continue
-                pairs=list(paths.values())
-                ids=tuple(x.transaction_id for pair in pairs for x in pair)
+                    if s.receiver_account not in {source, r.receiver_account}:
+                        targets[s.receiver_account].setdefault(
+                            r.receiver_account, (r, s)
+                        )
+            for paths in targets.values():
+                if len(paths) < 2:
+                    continue
+                ids = tuple(x.transaction_id for pair in paths.values() for x in pair)
                 diamonds.update(ids)
-                examples.append(('Diamond',ids))
-    return chains, diamonds, transit, list(dict.fromkeys(examples))
+                keep("Diamond", ids)
+    next_edges.cache_clear()
+    return chains, diamonds, transit, list(examples)
