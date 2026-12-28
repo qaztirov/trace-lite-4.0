@@ -139,17 +139,17 @@ elif page=='AI Copilot':
     st.caption(t('Внешний API: только синтетические или разрешённые данные. Возможна оплата.'))
     mode=st.radio(loc('Режим','Режим','Mode'),['Auto','Offline Analyst','Online AI'],format_func=lambda x: {'Auto':loc('Авто','Авто','Auto'),'Offline Analyst':loc('Локальный аналитик','Жергілікті талдаушы','Offline Analyst'),'Online AI':loc('Онлайн ИИ','Онлайн ЖИ','Online AI')}[x],horizontal=True)
     st.markdown('[Google AI Studio](https://aistudio.google.com/apikey)')
-    st.caption(loc('Gemini API: только учебные данные. Доступ зависит от квоты.','Gemini API: тек оқу деректері. Қолжетімділік квотаға байланысты.','Gemini API: demo data only. Availability depends on quota.'))
+    st.caption(loc('Gemini API: только синтетические или разрешённые данные. Доступ зависит от квоты.','Gemini API: тек синтетикалық немесе рұқсат етілген деректер. Қолжетімділік квотаға байланысты.','Gemini API: synthetic or authorized data only. Availability depends on quota.'))
     api_key=st.text_input('Gemini API key',type='password').strip()
     model=st.text_input(t('Модель'),'gemini-3.5-flash')
     account=st.selectbox(t('Счёт'),ids)
     question=st.text_area(t('Вопрос'),t('Объясни основные признаки риска этого счёта.'))
-    consent=st.checkbox(loc('Разрешаю отправить сводку и вопрос в Google Gemini.','Google Gemini жүйесіне мәлімет пен сұрақ жіберуге келісемін.','I consent to sending the summary and question to Google Gemini.'))
+    consent=st.checkbox(loc('Подтверждаю, что данные синтетические или разрешены к передаче. Разрешаю отправить сводку и вопрос в Google Gemini.','Деректер синтетикалық немесе жіберуге рұқсат етілген. Google Gemini жүйесіне мәлімет пен сұрақ жіберуге келісемін.','I confirm the data is synthetic or authorized for sharing and consent to sending the summary and question to Google Gemini.'),key='gemini_consent_'+key)
     ctx=(key,account,question,language,model,mode,consent,hashlib.sha256(api_key.encode()).hexdigest())
     if st.button(t('Спросить ИИ'),disabled=not question.strip()):
         rows=account_report(df,account)
         answer=None; notice=None
-        if mode!='Offline Analyst' and api_key and consent and source is None:
+        if mode!='Offline Analyst' and api_key and consent:
             try:
                 context={'summary':summary(df,account),'transactions':rows.head(20)[['transaction_id','amount','risk_score','reasons']].to_dict('records')}
                 with st.spinner(t('Анализируем…')): answer=ask(api_key,model.strip(),question,context,language)
@@ -158,7 +158,7 @@ elif page=='AI Copilot':
                 except Exception: code=None
                 notice=f'HTTP {e.code}: '+{400:'Invalid request or key',403:'Access denied',404:'Model unavailable',429:'Quota or rate limit exceeded',503:'Service unavailable'}.get(e.code,'API request rejected')
             except Exception as e: notice='API unavailable: '+type(e).__name__
-        elif mode!='Offline Analyst': notice=loc('Онлайн-режим требует ключ, согласие и учебный датасет по умолчанию.','Онлайн режимге кілт, келісім және оқу деректері қажет.','Online mode requires a key, consent and the default demo dataset.')
+        elif mode!='Offline Analyst': notice=loc('Онлайн-режим требует ключ и согласие на передачу данных.','Онлайн режимге кілт және деректерді жіберуге келісім қажет.','Online mode requires a key and consent to share data.')
         if answer is None: answer=local_analysis(rows,account,language)
         st.session_state.ai_answer=answer; st.session_state.ai_notice=notice; st.session_state.ai_context=ctx
     if st.session_state.get('ai_context')==ctx:
